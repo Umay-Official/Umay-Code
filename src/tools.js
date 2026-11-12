@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 const { createTwoFilesPatch } = require('diff');
+const { createProcessManager, processTools } = require('./processes');
 
 const MAX_OUTPUT = 20_000;
 const MAX_FILE_BYTES = 2_000_000;
@@ -426,7 +427,7 @@ function definitions() {
       },
     },
     run_command: {
-      description: `Run a shell command (${shell.name}) in the project folder and return its exit code and output.${shellHint}${python ? ' For Python code use run_python instead of python -c.' : ''} Requires user approval. Do not run interactive commands or servers.`,
+      description: `Run a shell command (${shell.name}) in the project folder and return its exit code and output.${shellHint}${python ? ' For Python code use run_python instead of python -c.' : ''} Requires user approval. Commands must finish by themselves: start servers, watchers and other long-running commands with start_process instead, never with Start-Process, start or & that detach them (those keep running where neither you nor the user can see or stop them).`,
       parameters: schema({ command: { type: 'string', description: 'Command to run' }, timeout: { type: 'integer', description: 'Seconds before the command is stopped. Default 120' } }, ['command']),
       needsApproval: true,
       preview: ({ command }) => ({ kind: 'command', text: String(command ?? '') }),
@@ -451,18 +452,24 @@ function definitions() {
   return tools;
 }
 
-// One project session: the folder, an undo list of earlier file contents, and a way to run a call.
-function createToolbox(root) {
+// One project session: the folder, an undo list of earlier file contents, the background processes, and a way
+// to run a call. onProcessChange is called whenever a background process starts, prints its address or ends.
+function createToolbox(root, { onProcessChange = () => {} } = {}) {
   root = path.resolve(root);
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error(`Proje klasörü bulunamadı: ${root}`);
-  const tools = definitions();
+  const tools = { ...definitions(), ...processTools() };
   const resolve = resolver(root);
+  const { shell } = detect();
+  const processes = createProcessManager({
+    root, shell, onChange: onProcessChange,
+    prelude: shell.powershell ? PS_PRELUDE + (shell.name.endsWith('5.1') ? PS51_PRELUDE : '') : '',
+  });
   const undo = [];
   const remember = file => {
     undo.push({ file, before: fs.existsSync(file) ? fs.readFileSync(file) : null });
     if (undo.length > 50) undo.shift();
   };
-  const context = signal => ({ root, resolve, remember, signal });
+  const context = signal => ({ root, resolve, remember, signal, processes });
 
   return {
     root,
@@ -499,6 +506,7 @@ function createToolbox(root) {
       return `eski hâline döndü: ${last.file}`;
     },
     environment: () => detect(),
+    processes,
   };
 }
 

@@ -118,3 +118,20 @@ test('append_file adds to the end, keeps CRLF, creates a missing file and can be
   assert.equal(fs.readFileSync(path.join(root, 'parca', 'a.css'), 'utf8'), 'a {}\n');
   assert.match(await box.run('append_file', { path: '../dış.txt', content: 'x' }), /dışında/);
 });
+
+test('no tool has an argument named like a key of the call format', t => {
+  // {"name": "start_process", "arguments": {..., "name": "x"}} could not be read: "name" twice (13 Nov 2026).
+  const { box } = project(t);
+  for (const schema of box.schemas) {
+    for (const key of Object.keys(schema.parameters.properties)) {
+      assert.ok(!['name', 'arguments', 'parameters', 'args', 'tool', 'function'].includes(key), `${schema.name}.${key}`);
+    }
+  }
+});
+
+test('a start_process call written in the text protocol is read with its label', t => {
+  const { box } = project(t);
+  const { parseToolCalls } = require('../src/texttools');
+  const parsed = parseToolCalls('<tool_call>\n{"name": "start_process", "arguments": {"command": "python -m http.server 8080", "label": "web sunucusu"}}\n</tool_call>', box.schemas);
+  assert.deepEqual(parsed.calls, [{ name: 'start_process', args: { command: 'python -m http.server 8080', label: 'web sunucusu' } }]);
+});

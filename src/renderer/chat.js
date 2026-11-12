@@ -23,6 +23,7 @@
   const seconds = value => `${value.toFixed(1).replace('.', ',')} sn`;
   const size = chars => (chars < 1024 ? `${chars} karakter` : `${(chars / 1024).toFixed(1).replace('.', ',')} KB`);
   const baseName = folder => folder?.split(/[\\/]/).filter(Boolean).pop() ?? '';
+  const sameFolder = (a, b) => Boolean(a && b) && a.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase() === b.replace(/[\\/]+$/, '').replace(/\\/g, '/').toLowerCase();
   // The folder followed by a separator, whichever slash and letter case a path uses.
   const folderPattern = folder => new RegExp(`${folder.split(/[\\/]+/).filter(Boolean).map(piece => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]')}[\\\\/]`, 'gi');
   const el = (tag, className, text) => {
@@ -69,10 +70,13 @@
 
   // ---------- Tool cards ----------
 
-  const LABELS = { read_file: 'Oku', list_dir: 'Listele', search_files: 'Ara', write_file: 'Yaz', append_file: 'Ekle', edit_file: 'Düzenle', run_command: 'Çalıştır', run_python: 'Python' };
+  const LABELS = { read_file: 'Oku', list_dir: 'Listele', search_files: 'Ara', write_file: 'Yaz', append_file: 'Ekle', edit_file: 'Düzenle', run_command: 'Çalıştır', run_python: 'Python',
+    start_process: 'Başlat', process_output: 'Süreç çıktısı', stop_process: 'Süreci durdur', check_url: 'Adresi kontrol et' };
   function summary(part) {
     const { name, args = {} } = part;
-    if (name === 'run_command') return String(args.command ?? '').split('\n')[0];
+    if (name === 'run_command' || name === 'start_process') return String(args.command ?? '').split('\n')[0];
+    if (name === 'check_url') return String(args.url ?? '');
+    if (name === 'process_output' || name === 'stop_process') return String(args.id ?? '');
     if (name === 'run_python') return `${String(args.code ?? '').split('\n').length} satır kod`;
     if (name === 'search_files') return `"${args.pattern ?? ''}"${args.path && args.path !== '.' ? ` · ${args.path}` : ''}`;
     if (name === 'list_dir') return `${args.path ?? '.'}${args.pattern && args.pattern !== '*' ? ` · ${args.pattern}` : ''}${args.recursive ? ' · alt klasörler' : ''}`;
@@ -344,6 +348,7 @@
   // ---------- Project folder ----------
 
   function showFolder() {
+    if (typeof renderProcesses === 'function' && processList) renderProcesses();
     folderButton.textContent = current.folder ? `▸ ${baseName(current.folder)}` : 'Klasör seç';
     folderButton.title = current.folder ? `${current.folder}\nUmay bu klasördeki dosyaları okuyup düzenleyebilir. Değiştirmek için tıkla.` : 'Bir proje klasörü seç: Umay o klasördeki dosyaları okuyup düzenleyebilir';
     folderButton.classList.toggle('active', Boolean(current.folder));
@@ -361,6 +366,36 @@
   };
   folderButton.addEventListener('click', async () => { const folder = await window.umay.folder.pick(); if (folder) setFolder(folder); });
   folderClear.addEventListener('click', () => setFolder(null));
+
+  // ---------- Background processes ----------
+
+  // The servers and watchers Umay started, above the composer: what runs, where it answers, and a stop button.
+  const procsEl = $('procs');
+  let processList = [];
+  function renderProcesses(list = processList) {
+    processList = list;
+    const running = list.filter(item => item.status === 'running');
+    procsEl.hidden = !running.length;
+    procsEl.replaceChildren(...running.map(item => {
+      const row = el('div', 'proc');
+      row.append(el('span', 'proc-dot'), el('span', 'proc-name', item.name), el('span', 'proc-id', item.id));
+      if (!sameFolder(item.folder, current.folder)) row.append(el('span', 'proc-folder', baseName(item.folder)));
+      if (item.url) {
+        const open = el('button', 'link proc-url', item.url);
+        open.type = 'button';
+        open.title = 'Tarayıcıda aç';
+        open.addEventListener('click', () => window.umay.processes.open(item.url));
+        row.append(open);
+      }
+      const stop = el('button', 'secondary small', 'Durdur');
+      stop.type = 'button';
+      stop.addEventListener('click', () => { stop.disabled = true; window.umay.processes.stop(item.folder, item.id); });
+      row.append(stop);
+      return row;
+    }));
+  }
+  window.umay.processes.onUpdate(renderProcesses);
+  window.umay.processes.list().then(renderProcesses);
 
   // ---------- Conversations ----------
 

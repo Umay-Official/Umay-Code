@@ -23,6 +23,12 @@ contextBridge.exposeInMainWorld('umay', {
     remove: () => ipcRenderer.invoke('key:delete'),
   },
   models: () => ipcRenderer.invoke('models:list'),
+  processes: {
+    list: () => ipcRenderer.invoke('process:list'),
+    stop: (folder, id) => ipcRenderer.invoke('process:stop', { folder, id }),
+    open: url => ipcRenderer.invoke('process:open', url),
+    onUpdate: subscribe('process:update'),
+  },
   folder: {
     pick: () => ipcRenderer.invoke('folder:pick'),
     undo: folder => ipcRenderer.invoke('folder:undo', folder),

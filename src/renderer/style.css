@@ -166,3 +166,12 @@ select { background: var(--raised); border: 1px solid var(--line); border-radius
 .chat-item.working .chat-title::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--red-soft); margin-right: 6px; vertical-align: middle; animation: pulse 1s ease-in-out infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .activity-dot, .chat-item.working .chat-title::before, .tool.running .tool-icon { animation: none; } }
+
+/* ---------- Background processes ---------- */
+.procs { display: flex; flex-direction: column; gap: 6px; margin: 0 max(24px, calc((100% - 820px) / 2)) 8px; }
+.proc { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 12px; background: var(--panel); border: 1px solid #1f4a33; border-radius: 10px; font-size: 13px; }
+.proc-dot { width: 8px; height: 8px; border-radius: 50%; background: #8fe3a5; flex: none; animation: pulse 1.6s ease-in-out infinite; }
+.proc-name { font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.proc-id, .proc-folder { color: var(--muted); font-size: 12px; flex: none; }
+.proc-url { color: #8fe3a5; font-size: 13px; flex: none; }
+.proc .small { padding: 3px 12px; }

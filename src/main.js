@@ -47,7 +47,8 @@ function createWindow() {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   // Links open in the browser, never inside the app.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    // Web pages, and the local servers Umay starts (http://localhost:PORT).
+    if (/^https:\/\//.test(url) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(url)) shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', event => event.preventDefault());
@@ -111,10 +112,41 @@ ipcMain.handle('chats:delete', (_event, id) => { chats.remove(String(id)); retur
 const toolboxes = new Map();
 const approvals = new Map();
 const alwaysByChat = new Map();
+// Keyed by the resolved path: "C:/x" and "C:\x" are one folder with one set of processes and one undo list.
+const folderKey = folder => (process.platform === 'win32' ? path.resolve(folder).toLowerCase() : path.resolve(folder));
 const toolboxFor = folder => {
-  if (!toolboxes.has(folder)) toolboxes.set(folder, createToolbox(folder));
-  return toolboxes.get(folder);
+  const key = folderKey(folder);
+  if (!toolboxes.has(key)) toolboxes.set(key, createToolbox(folder, { onProcessChange: sendProcesses }));
+  return toolboxes.get(key);
 };
+
+// Background processes of every project folder, for the strip above the composer.
+const allProcesses = () => [...toolboxes.values()].flatMap(toolbox => toolbox.processes.list());
+function sendProcesses() { getWindow()?.webContents.send('process:update', allProcesses()); }
+ipcMain.handle('process:list', () => allProcesses());
+ipcMain.handle('process:stop', async (_event, { folder, id }) => {
+  const toolbox = toolboxes.get(folderKey(String(folder)));
+  if (!toolbox) return false;
+  try { await toolbox.processes.stop(String(id)); return true; } catch { return false; }
+});
+// Only an address on this computer opens in the browser.
+ipcMain.handle('process:open', (_event, url) => {
+  try {
+    const target = new URL(String(url));
+    if (!['http:', 'https:'].includes(target.protocol) || !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname)) return false;
+    shell.openExternal(target.href);
+    return true;
+  } catch { return false; }
+});
+
+// Nothing Umay started keeps running after the app closes.
+let quitting = false;
+app.on('before-quit', event => {
+  if (quitting || !allProcesses().some(item => item.status === 'running')) return;
+  event.preventDefault();
+  quitting = true;
+  Promise.all([...toolboxes.values()].map(toolbox => toolbox.processes.stopAll())).finally(() => app.quit());
+});
 
 ipcMain.handle('chat:send', async (event, { id, chatId, messages, model, thinking, folder }) => {
   const apiKey = keys.load();
