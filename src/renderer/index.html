@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <title>Umay Code</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="moon">☾</span><span class="star">★</span> Umay Code</div>
+    <span class="chip" id="version">v…</span>
+  </header>
+
+  <section class="update" id="update" hidden>
+    <div class="update-text">
+      <strong id="update-title">Yeni sürüm hazır</strong>
+      <span id="update-detail"></span>
+    </div>
+    <div class="bar" id="update-bar" hidden><div class="bar-fill" id="update-fill"></div></div>
+    <button class="primary" id="update-button" type="button">Güncelle</button>
+  </section>
+
+  <div class="updated" id="updated" role="status" hidden></div>
+
+  <main class="body">
+    <aside class="side">
+      <div class="side-title">Projeler</div>
+      <div class="side-empty">Henüz proje yok</div>
+    </aside>
+    <section class="welcome">
+      <img class="logo" src="icon.png" alt="" width="96" height="96">
+      <h1>Umay Code</h1>
+      <p class="lead">Türkiye'nin bağımsız yapay zekasıyla kod yaz.</p>
+      <p class="muted">Bu ilk sürüm uygulamanın altyapısı: kurulum ve otomatik güncelleme. Sohbet, proje klasörü ve araçlar sonraki sürümlerde geliyor.</p>
+    </section>
+  </main>
+
+  <footer class="status">
+    <span id="status-text">Güncellemeler denetleniyor…</span>
+    <button class="link" id="check-button" type="button">Güncellemeleri denetle</button>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
