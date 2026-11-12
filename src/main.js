@@ -9,6 +9,10 @@ const { createChatStore } = require('./chats');
 const { createToolbox } = require('./tools');
 const { runTurn } = require('./agent');
 
+// A development run (npm start) keeps its own data: otherwise it shares the installed app's single-instance
+// lock, quits at once when the installed app is open and brings that window forward instead.
+if (!app.isPackaged) app.setPath('userData', path.join(app.getPath('appData'), 'Umay Code (geliştirme)'));
+
 log.initialize();
 log.info(`Umay Code ${app.getVersion()} başlıyor`);
 

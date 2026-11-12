@@ -10,6 +10,8 @@ const { createTwoFilesPatch } = require('diff');
 const MAX_OUTPUT = 20_000;
 const MAX_FILE_BYTES = 2_000_000;
 const MAX_ENTRIES = 500;
+// Umay's answers stop at about 24 KB; one tool call's content should stay well below that.
+const PART_LIMIT_KB = 8;
 const SKIP_DIRS = new Set(['.git', '.venv', 'venv', 'node_modules', '__pycache__', '.mypy_cache', '.pytest_cache', 'dist', 'build', 'out', '.next']);
 const CODE_EXTS = new Set(['.py', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.ps1', '.sh', '.go', '.rs', '.java', '.c', '.cpp', '.cs', '.php', '.rb']);
 const LINE_PREFIX = /^ *\d+→/;
@@ -364,7 +366,7 @@ function definitions() {
       },
     },
     write_file: {
-      description: 'Create a new file or completely overwrite an existing one with the full content. Parent folders are created. Code files are syntax-checked automatically. Requires user approval.',
+      description: `Create a new file or completely overwrite an existing one with the full content. Parent folders are created. Code files are syntax-checked automatically. Keep content under ${PART_LIMIT_KB} KB: for a longer file write the first part here and the rest with append_file. Requires user approval.`,
       parameters: schema({ path: { type: 'string', description: 'File path' }, content: { type: 'string', description: 'Full file content' } }, ['path', 'content']),
       needsApproval: true,
       preview: ({ path: file, content = '' }, { resolve }) => {
@@ -398,6 +400,29 @@ function definitions() {
         remember(target);
         writeText(target, after, crlf);
         return `düzenlendi: ${target}${await afterWrite(target, after, signal)}`;
+      },
+    },
+    // Umay cuts an answer at about 24 KB (8k tokens) without saying so, which leaves a long write_file call
+    // half-written and unreadable. Long files are written in parts: write_file, then append_file.
+    append_file: {
+      description: `Append content to the end of a file (created if missing). Use it to write a long file in parts: write_file with the first part, then append_file for each next part. Keep each part under ${PART_LIMIT_KB} KB. Requires user approval.`,
+      parameters: schema({ path: { type: 'string', description: 'File path' }, content: { type: 'string', description: 'Text to add at the end of the file' } }, ['path', 'content']),
+      needsApproval: true,
+      preview: ({ path: file, content = '' }, { resolve }) => {
+        const target = resolve(file);
+        const exists = fs.existsSync(target);
+        const lines = exists ? readText(target).replace(/\r\n/g, '\n').split('\n') : [];
+        const tail = lines.slice(-3).map(line => ` ${line}`);
+        return { kind: 'diff', file: target, text: [`+++ ${path.basename(target)} (${exists ? `${lines.length} satırın sonuna ekleniyor` : 'yeni dosya'})`, ...tail, ...String(content).split('\n').map(line => `+${line}`)].join('\n') };
+      },
+      run: async ({ path: file, content = '' }, { resolve, remember }) => {
+        const target = resolve(file);
+        const before = fs.existsSync(target) ? readText(target, true) : '';
+        remember(target);
+        const after = before.replace(/\r\n/g, '\n') + String(content).replace(/\r\n/g, '\n');
+        writeText(target, after, before.includes('\r\n'));
+        // No syntax check: the file is often unfinished between parts.
+        return `eklendi: ${target} (dosya şimdi ${after.split('\n').length} satır, ${size(Buffer.byteLength(after))}). Bittiyse dosyayı bir komutla veya testle doğrula.`;
       },
     },
     run_command: {
@@ -477,4 +502,4 @@ function createToolbox(root) {
   };
 }
 
-module.exports = { createToolbox, ToolError, inside, globRegex };
+module.exports = { createToolbox, ToolError, inside, globRegex, PART_LIMIT_KB };

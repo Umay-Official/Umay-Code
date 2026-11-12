@@ -21,6 +21,7 @@
   };
   const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const seconds = value => `${value.toFixed(1).replace('.', ',')} sn`;
+  const size = chars => (chars < 1024 ? `${chars} karakter` : `${(chars / 1024).toFixed(1).replace('.', ',')} KB`);
   const baseName = folder => folder?.split(/[\\/]/).filter(Boolean).pop() ?? '';
   // The folder followed by a separator, whichever slash and letter case a path uses.
   const folderPattern = folder => new RegExp(`${folder.split(/[\\/]+/).filter(Boolean).map(piece => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]')}[\\\\/]`, 'gi');
@@ -68,7 +69,7 @@
 
   // ---------- Tool cards ----------
 
-  const LABELS = { read_file: 'Oku', list_dir: 'Listele', search_files: 'Ara', write_file: 'Yaz', edit_file: 'Düzenle', run_command: 'Çalıştır', run_python: 'Python' };
+  const LABELS = { read_file: 'Oku', list_dir: 'Listele', search_files: 'Ara', write_file: 'Yaz', append_file: 'Ekle', edit_file: 'Düzenle', run_command: 'Çalıştır', run_python: 'Python' };
   function summary(part) {
     const { name, args = {} } = part;
     if (name === 'run_command') return String(args.command ?? '').split('\n')[0];
@@ -138,7 +139,16 @@
     thought.append(thoughtTitle, thoughtText);
     const body = el('div', 'parts');
     const meta = el('div', 'meta');
-    box.append(thought, body, meta);
+    // While Umay works: what it is doing and for how long. Tool calls are hidden while they stream, so without
+    // this line nothing on screen moves while a long file is being written.
+    const activity = el('div', 'activity');
+    box.append(thought, body, activity, meta);
+    const drawActivity = () => {
+      activity.hidden = !message.pending;
+      if (!message.pending) return;
+      const elapsed = Math.floor((Date.now() - (message.startedAt ?? Date.now())) / 1000);
+      activity.replaceChildren(el('span', 'activity-dot'), el('span', 'activity-text', message.activity ?? 'Umay yanıtlıyor'), el('span', 'activity-time', `${elapsed} sn`));
+    };
 
     const draw = () => {
       thought.hidden = !message.reasoning;
@@ -152,12 +162,12 @@
         else {
           const text = el('div', 'md');
           const last = index === parts.length - 1;
-          markdown(text, part.text + (message.pending && last ? ' ▍' : ''));
+          markdown(text, part.text + (message.pending && last && message.activity === 'Yazıyor' ? ' ▍' : ''));
           body.append(text);
         }
       });
-      if (message.pending && !parts.length && !message.reasoning) body.append(el('div', 'md waiting', 'Umay yanıtlıyor…'));
       if (message.error) body.append(el('div', 'md error', message.error));
+      drawActivity();
       meta.replaceChildren();
       if (!message.pending) {
         const info = [modelNames[message.model] ?? message.model, message.seconds ? seconds(message.seconds) : '', message.stopped ? 'durduruldu' : ''].filter(Boolean);
@@ -168,7 +178,7 @@
           copy.addEventListener('click', () => copyText(message.content, copy));
           meta.append(copy);
         }
-        const changed = (message.parts ?? []).some(part => part.type === 'tool' && part.ok && ['write_file', 'edit_file'].includes(part.name));
+        const changed = (message.parts ?? []).some(part => part.type === 'tool' && part.ok && ['write_file', 'append_file', 'edit_file'].includes(part.name));
         if (changed && current.folder) {
           const undo = el('button', 'link', 'Son dosya değişikliğini geri al');
           undo.type = 'button';
@@ -191,6 +201,7 @@
         scheduled = true;
         setTimeout(() => { scheduled = false; draw(); stickToBottom(); }, 30);
       },
+      tick: drawActivity,
     };
   }
 
@@ -224,7 +235,7 @@
     if (!text || busy) return;
     const user = { role: 'user', content: text };
     const history = apiHistory(current.messages);
-    const reply = { role: 'assistant', content: '', reasoning: '', parts: [], pending: true, model: modelSelect.value };
+    const reply = { role: 'assistant', content: '', reasoning: '', parts: [], pending: true, model: modelSelect.value, startedAt: Date.now(), activity: 'Umay yanıtlıyor' };
     current.messages.push(user, reply);
     if (current.messages.length === 2) current.title = text.replace(/\s+/g, ' ').slice(0, 48);
     emptyEl.hidden = true;
@@ -237,7 +248,7 @@
     input.value = '';
     resize();
 
-    busy = { id: requestId, reply, view };
+    busy = { id: requestId, reply, view, timer: setInterval(view.tick, 1000) };
     setBusy(true);
     // The conversation shows in the sidebar from its first message on.
     saveCurrent();
@@ -253,17 +264,35 @@
       case 'text':
         if (last?.type === 'text') last.text += event.text; else reply.parts.push({ type: 'text', text: event.text });
         reply.content += event.text;
+        reply.activity = 'Yazıyor';
         break;
-      case 'reasoning': reply.reasoning += event.text; break;
-      case 'step': if (reply.content && !reply.content.endsWith('\n')) reply.content += '\n\n'; break;
+      case 'reasoning':
+        reply.reasoning += event.text;
+        reply.activity = 'Düşünüyor';
+        break;
+      case 'drafting': {
+        // Only the status line changes, except when writing turns into drafting: then the typing cursor goes.
+        const wasWriting = reply.activity === 'Yazıyor';
+        reply.activity = event.done ? 'Yazıyor' : `${LABELS[event.name] ?? 'Araç çağrısı'} hazırlanıyor${event.path ? `: ${event.path}` : ''} · ${size(event.chars)}`;
+        if (wasWriting !== (reply.activity === 'Yazıyor')) break;
+        view.tick();
+        return;
+      }
+      case 'step':
+        if (reply.content && !reply.content.endsWith('\n')) reply.content += '\n\n';
+        reply.activity = 'Sonraki adımı düşünüyor';
+        break;
       case 'notice': reply.parts.push({ type: 'notice', text: event.text }); break;
       case 'tool': {
         const { type, id, ...tool } = event;
         const existing = reply.parts.find(part => part.type === 'tool' && part.callId === event.callId);
         if (existing) Object.assign(existing, tool); else reply.parts.push({ type: 'tool', ...tool });
+        const label = LABELS[event.name] ?? event.name;
+        reply.activity = { running: `${label} çalışıyor: ${summary(event).slice(0, 80)}`, approval: `${label} için onayını bekliyor`, done: 'Sonuç Umay\'a gönderiliyor' }[event.status] ?? reply.activity;
         break;
       }
-      default: {
+      case 'done': case 'stopped': case 'error': {
+        clearInterval(busy.timer);
         reply.pending = false;
         if (event.transcript?.length) reply.transcript = event.transcript;
         if (event.type === 'done') Object.assign(reply, { model: event.model, seconds: event.seconds });
@@ -275,7 +304,9 @@
         setBusy(false);
         if (event.type === 'error' && /anahtar/i.test(event.message)) openKeyPanel(true);
         saveCurrent();
+        break;
       }
+      default: return;
     }
     view.update();
   });
@@ -337,7 +368,7 @@
     chatList.replaceChildren();
     if (!chats.length) chatList.append(el('div', 'side-empty', 'Henüz sohbet yok'));
     for (const chat of chats) {
-      const row = el('div', `chat-item${chat.id === current.id ? ' active' : ''}`);
+      const row = el('div', `chat-item${chat.id === current.id ? ' active' : ''}${busy && chat.id === current.id ? ' working' : ''}`);
       const open = el('button', 'chat-open');
       open.type = 'button';
       open.title = chat.folder ? `${chat.title}\n${chat.folder}` : chat.title;

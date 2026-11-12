@@ -103,3 +103,18 @@ test('a running command stops when the turn is stopped', async t => {
   await assert.rejects(box.run('run_command', { command: process.platform === 'win32' ? 'Start-Sleep -Seconds 30' : 'sleep 30' }, controller.signal));
   assert.ok(Date.now() - started < 10_000);
 });
+
+test('append_file adds to the end, keeps CRLF, creates a missing file and can be undone', async t => {
+  const { root, box } = project(t);
+  const preview = box.preview('append_file', { path: 'notlar.txt', content: 'üçüncü satır\n' });
+  assert.match(preview.text, /sonuna ekleniyor/);
+  assert.match(preview.text, /^\+üçüncü satır$/m);
+  assert.match(await box.run('append_file', { path: 'notlar.txt', content: 'üçüncü satır\n' }), /eklendi: .*dosya şimdi 4 satır/);
+  assert.equal(fs.readFileSync(path.join(root, 'notlar.txt'), 'utf8'), 'ilk satır\r\nikinci satır\r\nüçüncü satır\r\n');
+  await box.run('append_file', { path: 'parca/a.css', content: 'a {}\n' });
+  await box.run('append_file', { path: 'parca/a.css', content: 'b {}\n' });
+  assert.equal(fs.readFileSync(path.join(root, 'parca', 'a.css'), 'utf8'), 'a {}\nb {}\n');
+  assert.match(box.undoLast(), /eski hâline döndü/);
+  assert.equal(fs.readFileSync(path.join(root, 'parca', 'a.css'), 'utf8'), 'a {}\n');
+  assert.match(await box.run('append_file', { path: '../dış.txt', content: 'x' }), /dışında/);
+});

@@ -114,3 +114,51 @@ test('without a folder there are no tools; a broken call is reported back; stopp
   assert.ok(error, 'the turn ends with an error when stopped');
   assert.equal(error.transcript.length, 1, 'the answer with the call is kept');
 });
+
+test('while a tool call streams, the window hears which tool and file it is and how long it has grown', async t => {
+  const { toolbox } = project(t);
+  const content = 'body { color: red; }\n'.repeat(200);
+  const api = await umay(t, [`Yazıyorum.\n${call('write_file', { path: 'stil/ana.css', content })}`, 'Yazdım.']);
+  const log = recorder();
+  await runTurn({ apiKey: 'k', baseURL: api.baseURL, system: 's', toolbox, history: [{ role: 'user', content: 'x' }], emit: log.emit, approve: async () => 'yes' });
+  const drafts = log.events.filter(e => e.type === 'drafting');
+  const writing = drafts.filter(e => !e.done).at(-1);
+  assert.ok(writing, 'a drafting event while the call streams');
+  assert.equal(writing.name, 'write_file');
+  assert.equal(writing.path, 'stil/ana.css');
+  assert.ok(writing.chars > 0);
+  assert.equal(drafts.at(-1).done, true, 'the window hears when the call is complete');
+  assert.ok(log.events.indexOf(drafts.at(-1)) < log.events.findIndex(e => e.type === 'tool'), 'before the tool card starts');
+});
+
+test('a write_file cut off by the length limit is saved up to its last whole line and Umay is told to append the rest', async t => {
+  const { root, toolbox } = project(t);
+  const line = 'body { font-family: "Inter"; color: red; }\n';
+  const cut = `Yazıyorum.\n<tool_call>\n{"name": "write_file", "arguments": {"path": "stil/uzun.css", "content": "/* başlık */\n${line.repeat(400)}.yarim { colo`;
+  const api = await umay(t, [cut, `Devam ediyorum.\n${call('append_file', { path: 'stil/uzun.css', content: '.son {}\n' })}`, 'Bitti.']);
+  const asked = [];
+  await runTurn({ apiKey: 'k', baseURL: api.baseURL, system: 's', toolbox, history: [{ role: 'user', content: 'uzun css yaz' }], emit: () => {},
+    approve: async request => { asked.push(request.name); return 'yes'; } });
+  assert.deepEqual(asked, ['write_file', 'append_file']);
+  const written = fs.readFileSync(path.join(root, 'stil', 'uzun.css'), 'utf8');
+  assert.ok(written.startsWith('/* başlık */\nbody { font-family: "Inter"; color: red; }\n'), 'unescaped quotes are kept');
+  assert.equal(written.split('\n').length - 1, 402, '401 whole lines from the cut answer, then the appended one');
+  assert.ok(!written.includes('.yarim'), 'the half line is not written');
+  assert.ok(written.endsWith('.son {}\n'));
+  const told = api.requests[1].messages.at(-1).content;
+  assert.match(told, /Dosya bitmedi/);
+  assert.match(told, /son yazılan satır: "body \{ font-family: \\"Inter\\"; color: red; \}"/);
+  assert.match(told, /append_file/);
+});
+
+test('a cut call that cannot be saved is reported with the advice to write in parts', async t => {
+  const { toolbox } = project(t);
+  // The content comes before the path, so the path never arrived.
+  const cut = `<tool_call>\n{"name": "write_file", "arguments": {"content": "${'a {}\n'.repeat(3000)}`;
+  const api = await umay(t, [cut, 'Anladım.']);
+  await runTurn({ apiKey: 'k', baseURL: api.baseURL, system: 's', toolbox, history: [{ role: 'user', content: 'x' }], emit: () => {}, approve: async () => 'yes' });
+  const told = api.requests[1].messages.at(-1).content;
+  assert.match(told, /uzunluk sınırına takılıp kesildi/);
+  assert.match(told, /append_file/);
+  assert.match(api.requests[0].messages[0].content, /append_file/, 'the tool and the rule are in the instructions');
+});
