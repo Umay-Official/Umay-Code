@@ -1,5 +1,6 @@
-// The chat: conversations in the sidebar, messages with Markdown and a fold-out thought, the composer with
-// model and thinking choice, and the key screen. Requests go through window.umay; the page never holds the key.
+// The chat: conversations in the sidebar, messages with Markdown, a fold-out thought and tool cards, the
+// composer with project folder, model and thinking choice, and the key screen. Requests go through
+// window.umay; the page never holds the key.
 (() => {
   const $ = id => document.getElementById(id);
   const messagesEl = $('messages');
@@ -8,6 +9,8 @@
   const sendButton = $('send');
   const modelSelect = $('model');
   const thinkingSelect = $('thinking');
+  const folderButton = $('folder');
+  const folderClear = $('folder-clear');
   const chatList = $('chat-list');
   const keyPanel = $('key-panel');
   const chatSection = $('chat');
@@ -18,9 +21,18 @@
   };
   const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   const seconds = value => `${value.toFixed(1).replace('.', ',')} sn`;
+  const baseName = folder => folder?.split(/[\\/]/).filter(Boolean).pop() ?? '';
+  // The folder followed by a separator, whichever slash and letter case a path uses.
+  const folderPattern = folder => new RegExp(`${folder.split(/[\\/]+/).filter(Boolean).map(piece => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\\\/]')}[\\\\/]`, 'gi');
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
 
   let chats = [];
-  let current = { id: newId(), title: 'Yeni sohbet', messages: [] };
+  let current = { id: newId(), title: 'Yeni sohbet', messages: [], folder: store.get('folder', '') || undefined };
   let busy = null;
   let modelNames = {};
 
@@ -36,90 +48,148 @@
     for (const pre of target.querySelectorAll('pre')) {
       const code = pre.querySelector('code');
       const language = /language-([\w+#.-]+)/.exec(code?.className ?? '')?.[1];
-      const head = document.createElement('div');
-      head.className = 'code-head';
-      const label = document.createElement('span');
-      label.textContent = language ?? 'kod';
-      const copy = document.createElement('button');
+      const head = el('div', 'code-head');
+      const copy = el('button', 'link', 'Kopyala');
       copy.type = 'button';
-      copy.className = 'link';
-      copy.textContent = 'Kopyala';
       copy.addEventListener('click', () => copyText(code?.textContent ?? '', copy));
-      head.append(label, copy);
-      pre.before(head);
-      const wrap = document.createElement('div');
-      wrap.className = 'code';
-      head.before(wrap);
+      head.append(el('span', '', language ?? 'kod'), copy);
+      const wrap = el('div', 'code');
+      pre.before(wrap);
       wrap.append(head, pre);
     }
   }
 
   async function copyText(text, button) {
+    const label = button.textContent;
     try { await navigator.clipboard.writeText(text); button.textContent = 'Kopyalandı'; }
     catch { button.textContent = 'Kopyalanamadı'; }
-    setTimeout(() => { button.textContent = 'Kopyala'; }, 1500);
+    setTimeout(() => { button.textContent = label; }, 1500);
+  }
+
+  // ---------- Tool cards ----------
+
+  const LABELS = { read_file: 'Oku', list_dir: 'Listele', search_files: 'Ara', write_file: 'Yaz', edit_file: 'Düzenle', run_command: 'Çalıştır', run_python: 'Python' };
+  function summary(part) {
+    const { name, args = {} } = part;
+    if (name === 'run_command') return String(args.command ?? '').split('\n')[0];
+    if (name === 'run_python') return `${String(args.code ?? '').split('\n').length} satır kod`;
+    if (name === 'search_files') return `"${args.pattern ?? ''}"${args.path && args.path !== '.' ? ` · ${args.path}` : ''}`;
+    if (name === 'list_dir') return `${args.path ?? '.'}${args.pattern && args.pattern !== '*' ? ` · ${args.pattern}` : ''}${args.recursive ? ' · alt klasörler' : ''}`;
+    return String(args.path ?? '');
+  }
+
+  function previewView(preview) {
+    if (!preview) return el('div');
+    const box = el('div', 'preview');
+    if (preview.warning) box.append(el('div', 'preview-warning', preview.warning));
+    const pre = el('pre');
+    if (preview.kind === 'diff') {
+      for (const line of preview.text.split('\n')) {
+        if (/^(---|\+\+\+) [ab]\//.test(line)) continue;
+        const kind = line.startsWith('@@') ? 'hunk' : line.startsWith('+++') ? 'file' : line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : '';
+        pre.append(el('span', `line ${kind}`, `${line}\n`));
+      }
+    } else pre.textContent = preview.kind === 'command' ? `$ ${preview.text}` : preview.text;
+    box.append(pre);
+    return box;
+  }
+
+  function toolCard(part, requestId) {
+    const card = el('div', `tool ${part.status}${part.status === 'done' ? (part.ok ? ' ok' : ' fail') : ''}`);
+    const head = el('div', 'tool-head');
+    const icon = { running: '◌', approval: '?', done: part.ok ? '✓' : '✗' }[part.status] ?? '•';
+    head.append(el('span', 'tool-icon', icon), el('strong', '', LABELS[part.name] ?? part.name), el('span', 'tool-arg', summary(part)));
+    card.append(head);
+    if (part.status === 'approval') {
+      card.append(previewView(part.preview));
+      const actions = el('div', 'tool-actions');
+      const answer = verdict => () => {
+        for (const button of actions.querySelectorAll('button')) button.disabled = true;
+        window.umay.chat.approve(requestId, part.callId, verdict);
+      };
+      const yes = el('button', 'primary small', 'Onayla');
+      const no = el('button', 'secondary small', 'Reddet');
+      const always = el('button', 'link', 'Bu sohbette hep onayla');
+      for (const [button, verdict] of [[yes, 'yes'], [no, 'no'], [always, 'always']]) { button.type = 'button'; button.addEventListener('click', answer(verdict)); }
+      actions.append(yes, no, always);
+      card.append(actions);
+      if (!requestId) for (const button of actions.querySelectorAll('button')) button.disabled = true;
+    } else if (part.status === 'done' && part.result) {
+      const details = el('details', 'tool-result');
+      // Paths in results are absolute; inside the project folder its own name is enough.
+      const short = current.folder ? part.result.replace(folderPattern(current.folder), '') : part.result;
+      details.append(el('summary', '', short.split('\n')[0].slice(0, 160)), el('pre', '', part.result));
+      card.append(details);
+    }
+    return card;
   }
 
   // ---------- Messages ----------
 
-  function messageView(message) {
-    const box = document.createElement('article');
-    box.className = `message ${message.role}`;
+  function messageView(message, requestId) {
+    const box = el('article', `message ${message.role}`);
     if (message.role === 'user') {
-      const bubble = document.createElement('div');
-      bubble.className = 'bubble';
-      bubble.textContent = message.content;
-      box.append(bubble);
+      box.append(el('div', 'bubble', message.content));
       return { box, update() {} };
     }
-    const thought = document.createElement('details');
-    thought.className = 'thought';
-    const summary = document.createElement('summary');
-    const thoughtText = document.createElement('div');
-    thoughtText.className = 'thought-text';
-    thought.append(summary, thoughtText);
-    const body = document.createElement('div');
-    body.className = 'md';
-    const meta = document.createElement('div');
-    meta.className = 'meta';
+    const thought = el('details', 'thought');
+    const thoughtTitle = el('summary');
+    const thoughtText = el('div', 'thought-text');
+    thought.append(thoughtTitle, thoughtText);
+    const body = el('div', 'parts');
+    const meta = el('div', 'meta');
     box.append(thought, body, meta);
 
-    let scheduled = false;
-    const update = () => {
+    const draw = () => {
       thought.hidden = !message.reasoning;
-      summary.textContent = message.pending && !message.content ? 'Düşünüyor…' : 'Düşündü';
+      thoughtTitle.textContent = message.pending && !message.content && !message.parts?.length ? 'Düşünüyor…' : 'Düşündü';
       thoughtText.textContent = message.reasoning ?? '';
-      if (message.error) {
-        body.className = 'md error';
-        body.textContent = message.error;
-      } else if (message.pending && !message.content && !message.reasoning) {
-        body.className = 'md waiting';
-        body.textContent = 'Umay yanıtlıyor…';
-      } else {
-        body.className = 'md';
-        markdown(body, message.content + (message.pending ? ' ▍' : ''));
-      }
+      body.replaceChildren();
+      const parts = message.parts ?? (message.content ? [{ type: 'text', text: message.content }] : []);
+      parts.forEach((part, index) => {
+        if (part.type === 'tool') body.append(toolCard(part, message.pending ? requestId() : null));
+        else if (part.type === 'notice') body.append(el('div', 'notice', part.text));
+        else {
+          const text = el('div', 'md');
+          const last = index === parts.length - 1;
+          markdown(text, part.text + (message.pending && last ? ' ▍' : ''));
+          body.append(text);
+        }
+      });
+      if (message.pending && !parts.length && !message.reasoning) body.append(el('div', 'md waiting', 'Umay yanıtlıyor…'));
+      if (message.error) body.append(el('div', 'md error', message.error));
       meta.replaceChildren();
-      if (!message.pending && !message.error) {
-        const parts = [modelNames[message.model] ?? message.model, message.seconds ? seconds(message.seconds) : '', message.stopped ? 'durduruldu' : ''].filter(Boolean);
-        const info = document.createElement('span');
-        info.textContent = parts.join(' · ');
-        const copy = document.createElement('button');
-        copy.type = 'button';
-        copy.className = 'link';
-        copy.textContent = 'Kopyala';
-        copy.addEventListener('click', () => copyText(message.content, copy));
-        meta.append(info, copy);
+      if (!message.pending) {
+        const info = [modelNames[message.model] ?? message.model, message.seconds ? seconds(message.seconds) : '', message.stopped ? 'durduruldu' : ''].filter(Boolean);
+        meta.append(el('span', '', info.join(' · ')));
+        if (message.content) {
+          const copy = el('button', 'link', 'Kopyala');
+          copy.type = 'button';
+          copy.addEventListener('click', () => copyText(message.content, copy));
+          meta.append(copy);
+        }
+        const changed = (message.parts ?? []).some(part => part.type === 'tool' && part.ok && ['write_file', 'edit_file'].includes(part.name));
+        if (changed && current.folder) {
+          const undo = el('button', 'link', 'Son dosya değişikliğini geri al');
+          undo.type = 'button';
+          undo.addEventListener('click', async () => {
+            undo.disabled = true;
+            undo.textContent = await window.umay.folder.undo(current.folder);
+          });
+          meta.append(undo);
+        }
       }
     };
-    update();
-    // Pieces arrive many times a second; drawing once a frame is enough.
+    draw();
+    let scheduled = false;
+    // Pieces arrive many times a second; drawing every 30 ms is enough. A timer, not requestAnimationFrame,
+    // which stops while the window is hidden.
     return {
       box,
       update: () => {
         if (scheduled) return;
         scheduled = true;
-        requestAnimationFrame(() => { scheduled = false; update(); stickToBottom(); });
+        setTimeout(() => { scheduled = false; draw(); stickToBottom(); }, 30);
       },
     };
   }
@@ -133,52 +203,79 @@
   function renderMessages() {
     for (const node of [...messagesEl.children]) if (node !== emptyEl) node.remove();
     emptyEl.hidden = current.messages.length > 0;
-    for (const message of current.messages) messagesEl.append(messageView(message).box);
+    for (const message of current.messages) messagesEl.append(messageView(message, () => null).box);
     pinned = true;
     stickToBottom();
+    showFolder();
   }
 
   // ---------- Sending ----------
+
+  // What Umay sees of the conversation: the user's messages and, for each answer, everything the turn exchanged
+  // (tool calls and results included), so a later turn knows which files were already read or changed.
+  const apiHistory = messages => messages.flatMap(message => {
+    if (message.role === 'user') return [{ role: 'user', content: message.content }];
+    if (message.transcript?.length) return message.transcript;
+    return !message.error && message.content.trim() ? [{ role: 'assistant', content: message.content }] : [];
+  });
 
   async function send(text) {
     text = text.trim();
     if (!text || busy) return;
     const user = { role: 'user', content: text };
-    // Failed and empty replies are shown but not sent back to Umay.
-    const history = current.messages.filter(item => !item.error && item.content.trim());
-    const reply = { role: 'assistant', content: '', reasoning: '', pending: true, model: modelSelect.value };
+    const history = apiHistory(current.messages);
+    const reply = { role: 'assistant', content: '', reasoning: '', parts: [], pending: true, model: modelSelect.value };
     current.messages.push(user, reply);
     if (current.messages.length === 2) current.title = text.replace(/\s+/g, ' ').slice(0, 48);
     emptyEl.hidden = true;
     messagesEl.append(messageView(user).box);
-    const view = messageView(reply);
+    const requestId = newId();
+    const view = messageView(reply, () => requestId);
     messagesEl.append(view.box);
     pinned = true;
     stickToBottom();
     input.value = '';
     resize();
 
-    const requestId = newId();
     busy = { id: requestId, reply, view };
     setBusy(true);
+    // The conversation shows in the sidebar from its first message on.
+    saveCurrent();
     const thinking = { on: true, off: false }[thinkingSelect.value] ?? null;
-    await window.umay.chat.send({ id: requestId, model: modelSelect.value, thinking, messages: [...history, user].map(({ role, content }) => ({ role, content })) });
+    await window.umay.chat.send({ id: requestId, chatId: current.id, folder: current.folder, model: modelSelect.value, thinking, messages: [...history, user] });
   }
 
   window.umay.chat.onEvent(event => {
     if (!busy || event.id !== busy.id) return;
     const { reply, view } = busy;
-    if (event.type === 'text') reply.content += event.text;
-    else if (event.type === 'reasoning') reply.reasoning += event.text;
-    else {
-      reply.pending = false;
-      if (event.type === 'done') Object.assign(reply, { model: event.model, seconds: event.seconds });
-      if (event.type === 'stopped') reply.stopped = true;
-      if (event.type === 'error') reply.error = event.message;
-      busy = null;
-      setBusy(false);
-      if (event.type === 'error' && /anahtar/i.test(event.message)) openKeyPanel(true);
-      saveCurrent();
+    const last = reply.parts.at(-1);
+    switch (event.type) {
+      case 'text':
+        if (last?.type === 'text') last.text += event.text; else reply.parts.push({ type: 'text', text: event.text });
+        reply.content += event.text;
+        break;
+      case 'reasoning': reply.reasoning += event.text; break;
+      case 'step': if (reply.content && !reply.content.endsWith('\n')) reply.content += '\n\n'; break;
+      case 'notice': reply.parts.push({ type: 'notice', text: event.text }); break;
+      case 'tool': {
+        const { type, id, ...tool } = event;
+        const existing = reply.parts.find(part => part.type === 'tool' && part.callId === event.callId);
+        if (existing) Object.assign(existing, tool); else reply.parts.push({ type: 'tool', ...tool });
+        break;
+      }
+      default: {
+        reply.pending = false;
+        if (event.transcript?.length) reply.transcript = event.transcript;
+        if (event.type === 'done') Object.assign(reply, { model: event.model, seconds: event.seconds });
+        if (event.type === 'stopped') Object.assign(reply, { stopped: true, seconds: event.seconds });
+        if (event.type === 'error') reply.error = event.message;
+        // A card still waiting for an answer when the turn ended was never run.
+        for (const part of reply.parts) if (part.type === 'tool' && part.status !== 'done') Object.assign(part, { status: 'done', ok: false, result: 'Çalıştırılmadı (yanıt durduruldu).' });
+        busy = null;
+        setBusy(false);
+        if (event.type === 'error' && /anahtar/i.test(event.message)) openKeyPanel(true);
+        saveCurrent();
+      }
     }
     view.update();
   });
@@ -188,6 +285,8 @@
     sendButton.classList.toggle('stop', on);
     modelSelect.disabled = on;
     thinkingSelect.disabled = on;
+    folderButton.disabled = on;
+    folderClear.disabled = on;
   }
 
   async function saveCurrent() {
@@ -211,29 +310,42 @@
   input.addEventListener('input', resize);
   for (const idea of $('ideas').querySelectorAll('button')) idea.addEventListener('click', () => send(idea.textContent));
 
+  // ---------- Project folder ----------
+
+  function showFolder() {
+    folderButton.textContent = current.folder ? `▸ ${baseName(current.folder)}` : 'Klasör seç';
+    folderButton.title = current.folder ? `${current.folder}\nUmay bu klasördeki dosyaları okuyup düzenleyebilir. Değiştirmek için tıkla.` : 'Bir proje klasörü seç: Umay o klasördeki dosyaları okuyup düzenleyebilir';
+    folderButton.classList.toggle('active', Boolean(current.folder));
+    folderClear.hidden = !current.folder;
+    input.placeholder = current.folder
+      ? `${baseName(current.folder)} klasöründe ne yapalım?  (Enter gönderir, Shift+Enter yeni satır)`
+      : 'Umay\'a yaz…  (Enter gönderir, Shift+Enter yeni satır)';
+  }
+  const setFolder = folder => {
+    current.folder = folder || undefined;
+    store.set('folder', folder ?? '');
+    showFolder();
+    if (current.messages.length) saveCurrent();
+    input.focus();
+  };
+  folderButton.addEventListener('click', async () => { const folder = await window.umay.folder.pick(); if (folder) setFolder(folder); });
+  folderClear.addEventListener('click', () => setFolder(null));
+
   // ---------- Conversations ----------
 
   function renderList() {
     chatList.replaceChildren();
-    if (!chats.length) {
-      const none = document.createElement('div');
-      none.className = 'side-empty';
-      none.textContent = 'Henüz sohbet yok';
-      chatList.append(none);
-    }
+    if (!chats.length) chatList.append(el('div', 'side-empty', 'Henüz sohbet yok'));
     for (const chat of chats) {
-      const row = document.createElement('div');
-      row.className = `chat-item${chat.id === current.id ? ' active' : ''}`;
-      const open = document.createElement('button');
+      const row = el('div', `chat-item${chat.id === current.id ? ' active' : ''}`);
+      const open = el('button', 'chat-open');
       open.type = 'button';
-      open.className = 'chat-open';
-      open.textContent = chat.title;
-      open.title = chat.title;
+      open.title = chat.folder ? `${chat.title}\n${chat.folder}` : chat.title;
+      open.append(el('span', 'chat-title', chat.title));
+      if (chat.folder) open.append(el('span', 'chat-folder', baseName(chat.folder)));
       open.addEventListener('click', () => openChat(chat.id));
-      const remove = document.createElement('button');
+      const remove = el('button', 'chat-remove', '×');
       remove.type = 'button';
-      remove.className = 'chat-remove';
-      remove.textContent = '×';
       remove.title = 'Sil';
       remove.addEventListener('click', async () => {
         await window.umay.chats.remove(chat.id);
@@ -257,7 +369,8 @@
 
   function newChat() {
     if (busy) return;
-    current = { id: newId(), title: 'Yeni sohbet', messages: [] };
+    // A new conversation stays in the same project folder.
+    current = { id: newId(), title: 'Yeni sohbet', messages: [], folder: current.folder };
     renderMessages();
     renderList();
     input.focus();

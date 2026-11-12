@@ -1,11 +1,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, shell, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, safeStorage, dialog } = require('electron');
 const log = require('electron-log/main');
 const { setupUpdater } = require('./updater');
 const umay = require('./umay');
 const { createKeystore, readCliKey } = require('./keystore');
 const { createChatStore } = require('./chats');
+const { createToolbox } = require('./tools');
+const { runTurn } = require('./agent');
 
 log.initialize();
 log.info(`Umay Code ${app.getVersion()} başlıyor`);
@@ -32,6 +34,9 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // Umay keeps working while the window is in the background; its progress and approval boxes must be
+      // drawn by the time the user looks again.
+      backgroundThrottling: false,
     },
   });
   win.once('ready-to-show', () => win.show());
@@ -97,27 +102,63 @@ ipcMain.handle('chats:list', () => chats.list());
 ipcMain.handle('chats:save', (_event, chat) => chats.save(chat));
 ipcMain.handle('chats:delete', (_event, id) => { chats.remove(String(id)); return true; });
 
-// The reply streams back as chat:event messages carrying the request id.
-ipcMain.handle('chat:send', async (event, { id, messages, model, thinking }) => {
+// The reply streams back as chat:event messages carrying the request id. With a project folder the turn may
+// call tools; calls that change files or run commands wait for chat:approve from the window.
+const toolboxes = new Map();
+const approvals = new Map();
+const alwaysByChat = new Map();
+const toolboxFor = folder => {
+  if (!toolboxes.has(folder)) toolboxes.set(folder, createToolbox(folder));
+  return toolboxes.get(folder);
+};
+
+ipcMain.handle('chat:send', async (event, { id, chatId, messages, model, thinking, folder }) => {
   const apiKey = keys.load();
   const send = payload => { if (!event.sender.isDestroyed()) event.sender.send('chat:event', { id, ...payload }); };
   if (!apiKey) { send({ type: 'error', message: 'Önce Umay API anahtarını gir.' }); return; }
+  let toolbox = null;
+  if (folder) {
+    try { toolbox = toolboxFor(folder); }
+    catch (error) { send({ type: 'error', message: error.message }); return; }
+  }
+  if (!alwaysByChat.has(chatId)) alwaysByChat.set(chatId, new Set());
   const controller = new AbortController();
   running.set(id, controller);
   try {
-    const result = await umay.streamChat({
-      apiKey, model, thinking, signal: controller.signal,
-      messages: [{ role: 'system', content: systemPrompt() }, ...messages.map(({ role, content }) => ({ role, content }))],
-      onText: text => send({ type: 'text', text }),
-      onReasoning: text => send({ type: 'reasoning', text }),
+    const result = await runTurn({
+      apiKey, model, thinking, toolbox, signal: controller.signal, always: alwaysByChat.get(chatId),
+      system: systemPrompt(), history: messages.map(({ role, content }) => ({ role, content })),
+      emit: send,
+      approve: ({ callId }) => new Promise(resolve => {
+        approvals.set(`${id}:${callId}`, resolve);
+        controller.signal.addEventListener('abort', () => resolve('no'), { once: true });
+      }),
     });
-    send({ type: 'done', model: result.model, seconds: result.seconds });
+    send({ type: 'done', model: result.model, seconds: result.seconds, transcript: result.transcript });
   } catch (error) {
-    if (error.stopped) send({ type: 'stopped' });
-    else { log.warn('chat failed', error.message); send({ type: 'error', message: error.message }); }
-  } finally { running.delete(id); }
+    if (controller.signal.aborted) send({ type: 'stopped', transcript: error.transcript, seconds: error.seconds });
+    else { log.warn('chat failed', error.message); send({ type: 'error', message: error.message, transcript: error.transcript }); }
+  } finally {
+    running.delete(id);
+    for (const key of approvals.keys()) if (key.startsWith(`${id}:`)) approvals.delete(key);
+  }
 });
 ipcMain.handle('chat:stop', (_event, id) => { running.get(id)?.abort(); return true; });
+ipcMain.handle('chat:approve', (_event, { id, callId, verdict }) => {
+  const resolve = approvals.get(`${id}:${callId}`);
+  approvals.delete(`${id}:${callId}`);
+  resolve?.(['yes', 'no', 'always'].includes(verdict) ? verdict : 'no');
+  return Boolean(resolve);
+});
+
+ipcMain.handle('folder:pick', async () => {
+  const result = await dialog.showOpenDialog(getWindow(), { title: 'Proje klasörü seç', properties: ['openDirectory'] });
+  return result.canceled ? null : result.filePaths[0];
+});
+ipcMain.handle('folder:undo', (_event, folder) => {
+  try { return toolboxFor(folder).undoLast() ?? 'Geri alınacak bir değişiklik yok.'; }
+  catch (error) { return error.message; }
+});
 
 function systemPrompt() {
   const today = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });

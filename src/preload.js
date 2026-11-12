@@ -23,6 +23,10 @@ contextBridge.exposeInMainWorld('umay', {
     remove: () => ipcRenderer.invoke('key:delete'),
   },
   models: () => ipcRenderer.invoke('models:list'),
+  folder: {
+    pick: () => ipcRenderer.invoke('folder:pick'),
+    undo: folder => ipcRenderer.invoke('folder:undo', folder),
+  },
   chats: {
     list: () => ipcRenderer.invoke('chats:list'),
     save: chat => ipcRenderer.invoke('chats:save', chat),
@@ -31,6 +35,7 @@ contextBridge.exposeInMainWorld('umay', {
   chat: {
     send: request => ipcRenderer.invoke('chat:send', request),
     stop: id => ipcRenderer.invoke('chat:stop', id),
+    approve: (id, callId, verdict) => ipcRenderer.invoke('chat:approve', { id, callId, verdict }),
     onEvent: subscribe('chat:event'),
   },
 });

@@ -60,11 +60,16 @@
             <button type="button">REST ile GraphQL arasındaki farkları bir tabloyla anlat</button>
             <button type="button">Bu hata ne demek: TypeError: Cannot read properties of undefined</button>
           </div>
+          <p class="hint">Bir <strong>proje klasörü</strong> seçersen Umay o klasördeki dosyaları okur, düzenler ve komut çalıştırır; her değişiklik ve komut için önce onayını ister.</p>
         </div>
       </div>
       <form class="composer" id="composer">
         <textarea id="input" rows="1" placeholder="Umay'a yaz…  (Enter gönderir, Shift+Enter yeni satır)" aria-label="Mesaj"></textarea>
         <div class="composer-bar">
+          <span class="folder-chip">
+            <button class="folder" id="folder" type="button" title="Umay bu klasördeki dosyaları okuyup düzenleyebilir">Klasör seç</button>
+            <button class="folder-clear" id="folder-clear" type="button" title="Klasörü kaldır (araçsız sohbet)" hidden>×</button>
+          </span>
           <select id="model" aria-label="Model"></select>
           <select id="thinking" aria-label="Düşünme">
             <option value="auto">Düşünme: otomatik</option>

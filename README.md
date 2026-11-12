@@ -3,6 +3,7 @@
 Umay yapay zekası için masaüstü kodlama uygulaması (Electron).
 
 - **Sohbet:** Umay'ın tüm modelleri (liste `/v1/models`'ten gelir), akışlı yanıt, açılır kapanır düşünce, Markdown ve kopyalanabilir kod blokları, Durdur, kalıcı sohbet geçmişi.
+- **Proje klasörü ve araçlar:** Bir klasör seçilince Umay o klasörde dosya okur, listeler, arar, yazar, düzenler, PowerShell komutu ve (Python kuruluysa) Python çalıştırır. Yazma, düzenleme ve komutlar onay kutusunda farkıyla gösterilir: Onayla, Reddet veya bu sohbette hep onayla. Dosya yolları klasörün dışına çıkamaz. Son dosya değişikliği geri alınabilir. Araç çağrıları, Umay `tools` alanını yok saydığı için Umay CLI'deki metin protokolüyle (`<tool_call>`) yapılır.
 - **Anahtar:** İlk açılışta bir kez sorulur, Umay'a doğrulatılır ve Windows'un şifrelemesiyle saklanır. Umay CLI kuruluysa onun anahtarı tek tıkla alınır. Anahtar ana süreçte kalır, sayfaya hiç inmez.
 - **Otomatik güncelleme:** aşağıda.
 
@@ -55,6 +56,9 @@ node scripts/cdp.mjs 9334 shot ekran.png
 ```text
 src/main.js           Pencere, tek örnek kilidi, sürüm bilgisi, sohbet ve anahtar IPC'si
 src/umay.js           Umay API istemcisi: akışlı yanıt, düşünce, model listesi, anahtar doğrulama
+src/agent.js          Ajan döngüsü: yanıt → araç çağrıları → onay → sonuçlar → sonraki adım (en fazla 25)
+src/tools.js          Araçlar (Umay CLI'nin python/tools.py'sinin Node karşılığı); yollar proje klasörüyle sınırlı
+src/texttools.js      Metin araç çağrısı protokolü ve ayrıştırıcısı (Umay CLI'den, onunla aynı tutulmalı)
 src/keystore.js       Anahtarı safeStorage ile saklar; Umay CLI'nin kayıtlı anahtarını içe alır
 src/chats.js          Sohbet geçmişi (kullanıcı klasöründe sohbetler.json)
 src/updater.js        Otomatik güncelleme

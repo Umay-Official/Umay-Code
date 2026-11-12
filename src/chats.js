@@ -30,9 +30,10 @@ function createChatStore({ dir }) {
       title: String(chat.title ?? 'Yeni sohbet').slice(0, 80),
       updated: Date.now(),
       model: typeof chat.model === 'string' ? chat.model : undefined,
+      folder: typeof chat.folder === 'string' ? chat.folder : undefined,
       messages: chat.messages
         .filter(message => ['user', 'assistant'].includes(message?.role) && typeof message.content === 'string')
-        .map(({ role, content, reasoning, model, seconds, stopped, error }) => ({ role, content, reasoning, model, seconds, stopped, error })),
+        .map(({ role, content, reasoning, model, seconds, stopped, error, parts, transcript }) => ({ role, content, reasoning, model, seconds, stopped, error, parts, transcript })),
     };
     write([clean, ...list().filter(item => item.id !== chat.id)].slice(0, LIMIT));
     return clean;

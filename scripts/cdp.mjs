@@ -3,6 +3,7 @@
 //   node scripts/cdp.mjs <port> eval "<js>"        prints the result
 //   node scripts/cdp.mjs <port> shot <file.png>    saves a screenshot
 //   node scripts/cdp.mjs <port> wait "<js>" [ms]   waits until the expression is truthy
+//   node scripts/cdp.mjs <port> reload             reloads the page
 const [port, command, arg, extra] = process.argv.slice(2);
 
 async function target() {
@@ -35,6 +36,10 @@ try {
     const { result } = await send('Page.captureScreenshot', { format: 'png' });
     (await import('node:fs')).writeFileSync(arg, Buffer.from(result.data, 'base64'));
     console.log('kaydedildi:', arg);
+  } else if (command === 'reload') {
+    // location.reload() from the page is blocked by the app's navigation guard.
+    await send('Page.reload');
+    console.log('yeniden yüklendi');
   } else if (command === 'wait') {
     const until = Date.now() + Number(extra ?? 60000);
     let value;

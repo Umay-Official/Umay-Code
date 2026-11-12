@@ -122,3 +122,39 @@ select { background: var(--raised); border: 1px solid var(--line); border-radius
 .composer:focus-within { border-color: #3a3a46; }
 #input { width: 100%; background: none; border: 0; resize: none; outline: none; line-height: 1.5; max-height: 220px; padding: 2px 2px 8px; }
 .composer-bar { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- Project folder ---------- */
+.folder-chip { display: inline-flex; align-items: center; }
+.folder { background: var(--raised); border: 1px dashed #3a3a46; border-radius: 7px; padding: 4px 10px; font-size: 13px; color: var(--muted); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder:hover:not(:disabled) { color: var(--text); border-color: var(--red-dark); }
+.folder.active { border-style: solid; border-color: #4a2a2e; color: #ffd0d3; }
+.folder-clear { background: none; border: 0; color: var(--muted); font-size: 15px; padding: 0 6px; }
+.folder-clear:hover:not(:disabled) { color: var(--red-soft); }
+.hint { margin: 18px 0 0; max-width: 520px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.chat-open { display: flex; flex-direction: column; gap: 1px; }
+.chat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-folder { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Tool cards ---------- */
+.parts > * + * { margin-top: 10px; }
+.tool { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13px; overflow: hidden; }
+.tool-head { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; }
+.tool-icon { width: 14px; text-align: center; color: var(--muted); }
+.tool.running .tool-icon { color: #f3c4c7; animation: pulse 1s ease-in-out infinite; }
+.tool.ok .tool-icon { color: #8fe3a5; }
+.tool.fail .tool-icon { color: var(--red-soft); }
+.tool.approval { border-color: var(--red-dark); }
+.tool.approval .tool-icon { color: #ffd479; }
+.tool-arg { color: var(--muted); font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tool-result summary { cursor: pointer; padding: 0 12px 8px 34px; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-result pre, .preview pre { margin: 0; padding: 10px 12px; background: var(--code); border-top: 1px solid var(--line); max-height: 320px; overflow: auto; font-family: "Cascadia Code", Consolas, monospace; font-size: 12px; line-height: 1.45; white-space: pre; }
+.preview-warning { padding: 8px 12px; background: #3a2a10; color: #ffd479; border-top: 1px solid #5a4418; }
+.line { display: block; }
+.line.add { background: #12341e; color: #aef0c0; }
+.line.del { background: #42141a; color: #ffb4b8; }
+.line.hunk { color: #8b8bd8; }
+.line.file { color: var(--muted); }
+.tool-actions { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.small { padding: 5px 14px; font-size: 13px; }
+.notice { font-size: 13px; color: #ffd479; }
+@keyframes pulse { 50% { opacity: .35; } }
