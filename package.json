@@ -1,7 +1,7 @@
 {
   "name": "umay-code",
   "productName": "Umay Code",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Umay yapay zekası için masaüstü kodlama uygulaması",
   "author": "Eray Çiçek (https://github.com/cekYc)",
@@ -44,8 +44,10 @@
     ]
   },
   "dependencies": {
+    "dompurify": "^3.4.17",
     "electron-log": "^5.4.4",
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "marked": "^18.2.0"
   },
   "devDependencies": {
     "electron": "^45.3.1",

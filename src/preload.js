@@ -1,5 +1,12 @@
-// The only bridge between the page and the app: version info and the update controls.
+// The only bridge between the page and the app. The API key stays in the main process; the page can only
+// save a new one, ask whether one exists, or delete it.
 const { contextBridge, ipcRenderer } = require('electron');
+
+const subscribe = channel => listener => {
+  const handler = (_event, payload) => listener(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+};
 
 contextBridge.exposeInMainWorld('umay', {
   info: () => ipcRenderer.invoke('app:info'),
@@ -7,10 +14,23 @@ contextBridge.exposeInMainWorld('umay', {
     state: () => ipcRenderer.invoke('update:state'),
     check: () => ipcRenderer.invoke('update:check'),
     download: () => ipcRenderer.invoke('update:download'),
-    onState: listener => {
-      const handler = (_event, state) => listener(state);
-      ipcRenderer.on('update:state', handler);
-      return () => ipcRenderer.removeListener('update:state', handler);
-    },
+    onState: subscribe('update:state'),
+  },
+  key: {
+    status: () => ipcRenderer.invoke('key:status'),
+    save: key => ipcRenderer.invoke('key:save', key),
+    importCli: () => ipcRenderer.invoke('key:import-cli'),
+    remove: () => ipcRenderer.invoke('key:delete'),
+  },
+  models: () => ipcRenderer.invoke('models:list'),
+  chats: {
+    list: () => ipcRenderer.invoke('chats:list'),
+    save: chat => ipcRenderer.invoke('chats:save', chat),
+    remove: id => ipcRenderer.invoke('chats:delete', id),
+  },
+  chat: {
+    send: request => ipcRenderer.invoke('chat:send', request),
+    stop: id => ipcRenderer.invoke('chat:stop', id),
+    onEvent: subscribe('chat:event'),
   },
 });

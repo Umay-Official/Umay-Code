@@ -2,6 +2,10 @@
 
 Umay yapay zekası için masaüstü kodlama uygulaması (Electron).
 
+- **Sohbet:** Umay'ın tüm modelleri (liste `/v1/models`'ten gelir), akışlı yanıt, açılır kapanır düşünce, Markdown ve kopyalanabilir kod blokları, Durdur, kalıcı sohbet geçmişi.
+- **Anahtar:** İlk açılışta bir kez sorulur, Umay'a doğrulatılır ve Windows'un şifrelemesiyle saklanır. Umay CLI kuruluysa onun anahtarı tek tıkla alınır. Anahtar ana süreçte kalır, sayfaya hiç inmez.
+- **Otomatik güncelleme:** aşağıda.
+
 Bu repo **özeldir**. Kurulum dosyaları ve güncellemeler açık [Umay-Official/umay-code-releases](https://github.com/Umay-Official/umay-code-releases) reposunda yayınlanır; kullanıcıların uygulaması güncellemeyi oradan indirir.
 
 ## Geliştirme
@@ -49,10 +53,14 @@ node scripts/cdp.mjs 9334 shot ekran.png
 ## Yapı
 
 ```text
-src/main.js           Pencere, tek örnek kilidi, sürüm bilgisi
+src/main.js           Pencere, tek örnek kilidi, sürüm bilgisi, sohbet ve anahtar IPC'si
+src/umay.js           Umay API istemcisi: akışlı yanıt, düşünce, model listesi, anahtar doğrulama
+src/keystore.js       Anahtarı safeStorage ile saklar; Umay CLI'nin kayıtlı anahtarını içe alır
+src/chats.js          Sohbet geçmişi (kullanıcı klasöründe sohbetler.json)
 src/updater.js        Otomatik güncelleme
-src/preload.js        Sayfa ile uygulama arasındaki köprü
-src/renderer/         Arayüz (HTML, CSS, JS)
+src/preload.js        Sayfa ile uygulama arasındaki köprü (anahtar sayfaya hiç inmez)
+src/renderer/         Arayüz: chat.js (sohbet), update.js (güncelleme şeridi)
+test/                 node:test testleri (npm test); sahte sunucu kullanır, API harcamaz
 scripts/icon.js       Simgeyi çizer (build/icon.png)
 scripts/publish.mjs   Release'i umay-code-releases'a yükler
 scripts/cdp.mjs       Çalışan pencereyi uzaktan yönetir

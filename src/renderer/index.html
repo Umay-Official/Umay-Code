@@ -8,39 +8,84 @@
 </head>
 <body>
   <header class="top">
-    <div class="brand"><span class="moon">☾</span><span class="star">★</span> Umay Code</div>
+    <div class="brand"><img src="icon.png" alt="" width="20" height="20"> Umay Code</div>
     <span class="chip" id="version">v…</span>
+    <span class="grow"></span>
+    <button class="ghost" id="settings-button" type="button">Anahtar</button>
   </header>
 
   <section class="update" id="update" hidden>
     <div class="update-text">
-      <strong id="update-title">Yeni sürüm hazır</strong>
+      <strong id="update-title"></strong>
       <span id="update-detail"></span>
     </div>
     <div class="bar" id="update-bar" hidden><div class="bar-fill" id="update-fill"></div></div>
     <button class="primary" id="update-button" type="button">Güncelle</button>
   </section>
-
   <div class="updated" id="updated" role="status" hidden></div>
 
   <main class="body">
     <aside class="side">
-      <div class="side-title">Projeler</div>
-      <div class="side-empty">Henüz proje yok</div>
+      <button class="new-chat" id="new-chat" type="button">+ Yeni sohbet</button>
+      <div class="side-title">Sohbetler</div>
+      <nav class="chat-list" id="chat-list"></nav>
     </aside>
-    <section class="welcome">
-      <img class="logo" src="icon.png" alt="" width="96" height="96">
-      <h1>Umay Code</h1>
-      <p class="lead">Türkiye'nin bağımsız yapay zekasıyla kod yaz.</p>
-      <p class="muted">Bu ilk sürüm uygulamanın altyapısı: kurulum ve otomatik güncelleme. Sohbet, proje klasörü ve araçlar sonraki sürümlerde geliyor.</p>
+
+    <section class="key-panel" id="key-panel" hidden>
+      <div class="card">
+        <img src="icon.png" alt="" width="56" height="56">
+        <h2>Umay API anahtarı</h2>
+        <p class="muted">Anahtar bu bilgisayarda Windows'un şifrelemesiyle saklanır ve bir daha sorulmaz. Anahtarın yoksa: umayzeka.com → Geliştirici &amp; API Paneli → Yeni Anahtar Oluştur.</p>
+        <button class="secondary" id="key-cli" type="button" hidden>Umay CLI'deki anahtarı kullan</button>
+        <form id="key-form" autocomplete="off">
+          <input id="key-input" type="password" placeholder="umay-sk-..." spellcheck="false" aria-label="Umay API anahtarı">
+          <button class="primary" id="key-save" type="submit">Kaydet</button>
+        </form>
+        <p class="key-message" id="key-message" role="status"></p>
+        <div class="key-actions" id="key-actions" hidden>
+          <button class="link" id="key-delete" type="button">Kayıtlı anahtarı sil</button>
+          <button class="link" id="key-close" type="button">Kapat</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="chat" id="chat">
+      <div class="messages" id="messages">
+        <div class="empty" id="empty">
+          <img class="logo" src="icon.png" alt="" width="88" height="88">
+          <h1>Umay Code</h1>
+          <p class="lead">Türkiye'nin bağımsız yapay zekasıyla kod yaz.</p>
+          <div class="ideas" id="ideas">
+            <button type="button">Python'da bir CSV dosyasını okuyup sütun ortalamalarını hesapla</button>
+            <button type="button">REST ile GraphQL arasındaki farkları bir tabloyla anlat</button>
+            <button type="button">Bu hata ne demek: TypeError: Cannot read properties of undefined</button>
+          </div>
+        </div>
+      </div>
+      <form class="composer" id="composer">
+        <textarea id="input" rows="1" placeholder="Umay'a yaz…  (Enter gönderir, Shift+Enter yeni satır)" aria-label="Mesaj"></textarea>
+        <div class="composer-bar">
+          <select id="model" aria-label="Model"></select>
+          <select id="thinking" aria-label="Düşünme">
+            <option value="auto">Düşünme: otomatik</option>
+            <option value="on">Düşünme: açık</option>
+            <option value="off">Düşünme: kapalı</option>
+          </select>
+          <span class="grow"></span>
+          <button class="primary" id="send" type="submit">Gönder</button>
+        </div>
+      </form>
     </section>
   </main>
 
   <footer class="status">
-    <span id="status-text">Güncellemeler denetleniyor…</span>
+    <span id="status-text"></span>
     <button class="link" id="check-button" type="button">Güncellemeleri denetle</button>
   </footer>
 
-  <script src="app.js"></script>
+  <script src="../../node_modules/marked/lib/marked.umd.js"></script>
+  <script src="../../node_modules/dompurify/dist/purify.min.js"></script>
+  <script src="update.js"></script>
+  <script src="chat.js"></script>
 </body>
 </html>
