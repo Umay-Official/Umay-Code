@@ -174,7 +174,7 @@
       drawActivity();
       meta.replaceChildren();
       if (!message.pending) {
-        const info = [modelNames[message.model] ?? message.model, message.seconds ? seconds(message.seconds) : '', message.stopped ? 'durduruldu' : ''].filter(Boolean);
+        const info = [modelNames[message.model] ?? String(message.model ?? '').split('/').pop(), message.seconds ? seconds(message.seconds) : '', message.stopped ? 'durduruldu' : ''].filter(Boolean);
         meta.append(el('span', '', info.join(' · ')));
         if (message.content) {
           const copy = el('button', 'link', 'Kopyala');
@@ -447,7 +447,8 @@
 
   async function loadModels() {
     const models = await window.umay.models();
-    modelNames = Object.fromEntries(models.map(model => [model.id, model.name]));
+    // The answering model may be a provider's name (deepseek-ai/...): the full table covers those too.
+    modelNames = { ...(await window.umay.modelNames()), ...Object.fromEntries(models.map(model => [model.id, model.name])) };
     modelSelect.replaceChildren(...models.map(model => new Option(model.name, model.id)));
     const saved = store.get('model', 'umay-akilli');
     modelSelect.value = models.some(model => model.id === saved) ? saved : models[0].id;

@@ -9,9 +9,13 @@ const DEFAULT_MODEL = 'umay-akilli';
 const MODEL_NAMES = {
   'umay-akilli': 'Umay Akıllı', 'umay-hizli': 'Umay Hızlı', 'umay-ultra-hizli': 'Umay Ultra Hızlı', 'umay-daha-zeki': 'Umay Daha Zeki',
   'umay-mistral-large': 'Mistral Large 4', 'umay-deepseek-flash': 'DeepSeek v4.1 Flash', 'umay-minimax-flash': 'MiniMax M3.1 Flash', 'umay-glm-flash': 'GLM 5.3 Flash',
+  // The answer's `model` field names the provider's model behind Umay's name (13 Nov 2026).
+  'mistralai/mistral-large-4-1t-a52b': 'Mistral Large 4', 'deepseek-ai/deepseek-v4.1-flash': 'DeepSeek v4.1 Flash',
+  'minimaxai/minimax-m3.1-flash': 'MiniMax M3.1 Flash', 'z-ai/glm-5.3-flash': 'GLM 5.3 Flash',
 };
 const FALLBACK_MODELS = ['umay-akilli', 'umay-hizli', 'umay-ultra-hizli', 'umay-daha-zeki'];
-const modelName = id => MODEL_NAMES[id] ?? id;
+// A name not in the table is shown without its provider prefix: "acme/model-x" → "model-x".
+const modelName = id => MODEL_NAMES[id] ?? String(id ?? '').split('/').pop();
 
 // Umay's own names; the providers' names on the list (mistralai/...) lead to the same models.
 async function listModels({ baseURL = BASE_URL, fetchImpl = fetch } = {}) {
@@ -130,4 +134,4 @@ function stopped(text = '', reasoning = '') {
   return error;
 }
 
-module.exports = { BASE_URL, DEFAULT_MODEL, modelName, listModels, verifyKey, streamChat, sseParser, friendlyStatus };
+module.exports = { BASE_URL, DEFAULT_MODEL, MODEL_NAMES, modelName, listModels, verifyKey, streamChat, sseParser, friendlyStatus };

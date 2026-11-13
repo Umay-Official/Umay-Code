@@ -115,3 +115,11 @@ test('listModels keeps Umay\'s own names and falls back to the four Umay models'
   const html = await server(t, (_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<html>'); });
   assert.deepEqual((await umay.listModels({ baseURL: html.baseURL })).map(model => model.id), ['umay-akilli', 'umay-hizli', 'umay-ultra-hizli', 'umay-daha-zeki']);
 });
+
+test('modelName turns the answering provider model into a readable name', () => {
+  assert.equal(umay.modelName('deepseek-ai/deepseek-v4.1-flash'), 'DeepSeek v4.1 Flash');
+  assert.equal(umay.modelName('z-ai/glm-5.3-flash'), 'GLM 5.3 Flash');
+  assert.equal(umay.modelName('umay-akilli'), 'Umay Akıllı');
+  assert.equal(umay.modelName('acme/yeni-model-9'), 'yeni-model-9', 'unknown provider names lose only the prefix');
+  assert.equal(umay.modelName('umay-yeni'), 'umay-yeni');
+});

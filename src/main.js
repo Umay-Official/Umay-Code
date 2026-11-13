@@ -102,6 +102,7 @@ ipcMain.handle('key:import-cli', async () => {
 ipcMain.handle('key:delete', () => { keys.remove(); return { ok: true }; });
 
 ipcMain.handle('models:list', () => umay.listModels());
+ipcMain.handle('models:names', () => umay.MODEL_NAMES);
 
 ipcMain.handle('chats:list', () => chats.list());
 ipcMain.handle('chats:save', (_event, chat) => chats.save(chat));

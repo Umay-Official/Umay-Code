@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('umay', {
     remove: () => ipcRenderer.invoke('key:delete'),
   },
   models: () => ipcRenderer.invoke('models:list'),
+  modelNames: () => ipcRenderer.invoke('models:names'),
   processes: {
     list: () => ipcRenderer.invoke('process:list'),
     stop: (folder, id) => ipcRenderer.invoke('process:stop', { folder, id }),
